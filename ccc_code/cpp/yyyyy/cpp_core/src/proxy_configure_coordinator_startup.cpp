@@ -1,0 +1,55 @@
+#include "proxy_configure_coordinator_startup.h"
+
+#include "matrix_env.h"
+#include "proxy_configure.h"
+
+#include "httplib.h"
+
+#include <chrono>
+#include <cstdlib>
+#include <iostream>
+#include <thread>
+
+void proxy_configure_spawn_coordinator(const std::string& proj) {
+    setenv("MATRIX_SOURCE_CONFIG", (proj + "/swarm-config.json").c_str(), 1);
+
+    // Free the coordinator port before spawning the new instance. launch.py starts
+    // a BARE `coordinator` (no --config, reads swarm-config.json); the configure-time
+    // cleanup only `pkill`s `coordinator --config`, so the bare one survives and
+    // double-binds the port via SO_REUSEPORT — the kernel then routes some requests
+    // to it, and it probes the default (now-dead) ports ("agent X port N not
+    // responding", 0 agents answer). Killing by port catches it regardless of argv.
+    // LISTEN-only: a bare `lsof -ti:PORT` also returns CLIENTS connected to the
+    // port — including the proxy's own forwarded connection to the coordinator —
+    // so an unfiltered kill -9 can take the proxy down mid-reconfigure. Filtering
+    // to the listening socket kills exactly the (old) coordinator.
+    std::string kill_cmd = "lsof -nP -iTCP:" + std::to_string(g_env.coordinator_port) +
+                           " -sTCP:LISTEN -t | xargs kill -9 2>/dev/null";
+    if (system(kill_cmd.c_str()) == -1)
+        std::cerr << "[Configure] Warning: failed to run coordinator-port cleanup ("
+                  << kill_cmd << ")\n";
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));  // let port unbind
+
+    spawn_detached(proj + "/coordinator", {"--config", g_env.active_config_path},
+                   proj + "/agent_logs/coordinator.log");
+
+    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(8);
+    bool coord_ready = false;
+    while (std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        try {
+            httplib::Client cli("127.0.0.1", g_env.coordinator_port);
+            cli.set_connection_timeout(1);
+            cli.set_read_timeout(2);
+            auto r = cli.Get("/api/health");
+            if (r && r->status == 200) {
+                coord_ready = true;
+                break;
+            }
+        } catch (...) {}
+    }
+    if (!coord_ready) {
+        std::cerr << "[Configure] Warning: coordinator did not respond within 8 s — "
+                     "UI health poll may show offline briefly.\n";
+    }
+}

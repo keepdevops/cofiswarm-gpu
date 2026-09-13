@@ -1,0 +1,97 @@
+# Cofiswarm / Matrix — Installing the Compiled Distribution
+
+This `dist/` tree is a self-contained build: native C++ binaries, the web UI, the
+Python orchestration sidecars, and config. Run `bash install.sh` once, then launch
+it with `node matrix.mjs` from inside this directory.
+
+```
+dist/
+  matrix.mjs       the Node launcher — `node matrix.mjs` starts everything
+  install.sh       one-command setup (chmod + Python venv + preflight)
+  license.mjs      license verification (used by matrix.mjs)
+  pubkey.pem       license public key
+  bin/        coordinator, proxy            (native C++ executables)
+  web/        the built React UI
+  config/     swarm-config presets (default.json, 16gb.json, 32gb.json, 8agents.json)
+  python/     orchestration + rag-ingest sidecars + requirements.txt (+ .venv after setup)
+  INSTALL.md  this file
+```
+
+## Requirements
+
+| Component | Needed for | Notes |
+|---|---|---|
+| **Node ≥ 18** | running `matrix.mjs` + serving the UI | required |
+| **C++ binaries** | coordinator + proxy | shipped in `dist/bin/` — macOS **arm64** or Linux **x64/arm64** |
+| **`libpq`, `zeromq`, `prometheus-cpp`** | the coordinator dynamically links all three | macOS: `brew install libpq zeromq prometheus-cpp`. **Linux (Debian/Ubuntu):** `sudo apt install libpq5 libzmq5 libprometheus-cpp-core1.0`, or the Fedora/RHEL equivalents (`libpq`, `zeromq`, `prometheus-cpp`). These are the **runtime** libs, not the `-dev` packages. All required at coordinator **load time** even if RAG/metrics are unused — a missing one fails with *"dyld: Library not loaded"* (macOS) or *"error while loading shared libraries"* (Linux). (`proxy` + `matrix_config_service` link only system libs.) |
+| **`llama-server`** (llama.cpp) on `PATH` | LLAMA agents | required for GGUF model agents |
+| **GGUF / MLX model files** on disk | the agents | set `MATRIX_MODEL_DIR` (default `/Users/Shared/llama/models` on macOS, `/opt/matrix/models` on Linux) |
+| **Python ≥ 3.10** | orchestrate modes (map_reduce/speculative/critic_debate/tree_of_thought) + RAG | optional; `mlx` requires macOS/arm64 |
+| **pgvector** (Postgres) | RAG retrieval/indexing | optional; reachable via `RAG_DSN` |
+| **Docker** | the pgvector container and/or vLLM | optional |
+
+Without the Python venv the app still runs **C++-only** — the four Python modes and RAG
+embedding are simply disabled.
+
+## Network binding
+
+No license or activation step is required — `matrix` starts unconditionally.
+
+The coordinator and proxy bind to **`127.0.0.1`** (loopback only) by default. They
+have **no authentication in front of them**, so exposing them beyond the local
+machine is an explicit opt-in:
+
+```bash
+MATRIX_BIND_HOST=0.0.0.0 node matrix.mjs   # reachable on the LAN — put auth in front
+```
+
+Support: **bret@coficube.com**.
+
+## Install
+
+Run this `dist/` tree directly — everything it needs is bundled here.
+
+```bash
+cd dist
+
+# 1. Set up: chmod the binaries + build the Python venv + preflight checks.
+#    Use --no-python to run C++-only (skips orchestrate modes + RAG).
+bash install.sh
+
+# 2. Launch.
+node matrix.mjs
+```
+Then open **http://localhost:3000**.
+
+`install.sh` flags: `--no-python` (skip the venv), `--python <bin>` (pick the interpreter).
+
+## Run-time flags (all optional)
+```
+node matrix.mjs \
+  --port 3002              # proxy port
+  --coordinator-port 8000  # C++ coordinator
+  --ui-port 3000           # web UI
+  --orchestrate-port 3003  # Python orchestrate sidecar
+  --rag-port 8001          # Python rag-ingest sidecar
+  --rag-embedder mlx       # hash | mlx
+  --config config/default.json
+```
+Environment overrides: `MATRIX_PROXY_PORT`, `MATRIX_COORDINATOR_PORT`, `MATRIX_UI_PORT`,
+`ORCH_SIDECAR_PORT`, `RAG_INGEST_PORT`, `RAG_INGEST_EMBEDDER`, `RAG_EMBED_URL`,
+`MATRIX_MODEL_DIR`.
+
+## What gets launched
+| Service | Port | Process |
+|---|---|---|
+| Coordinator | 8000 | `bin/coordinator` |
+| Proxy | 3002 | `bin/proxy` |
+| Web UI | 3000 | Node static server |
+| Orchestrate sidecar | 3003 | `python/.venv` (only if the venv exists) |
+| RAG ingest | 8001 | `python/.venv` (only if the venv exists) |
+
+Press `Ctrl-C` to stop all of them.
+
+## Rebuilding this distribution
+From a source checkout: `bash ccc_scripts/build-dist.sh` recompiles `dist/` (web + C++ +
+Python + config + this file). Add `--dist-tarball` to also emit the shippable
+`matrix-<plat>-dist.tar.gz` (+ `.sha256`). See that script for details.

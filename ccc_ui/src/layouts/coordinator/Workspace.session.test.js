@@ -1,0 +1,64 @@
+import React from 'react';
+import { render, screen, fireEvent } from '@testing-library/react';
+import Workspace from './Workspace';
+
+const agents = [{ id: 'a', name: 'Lead', model: 'm', role: 'r' }];
+const bubbles = (c) => c.querySelectorAll('.cf-msg');
+
+function renderWorkspace(props = {}) {
+  return render(<Workspace patternName="Router" agents={agents} onConfigure={() => {}} {...props} />);
+}
+
+test('+ New Session clears the transcript back to a fresh greeting', () => {
+  const { container } = renderWorkspace();
+  // greeting only
+  expect(bubbles(container)).toHaveLength(1);
+
+  // send a prompt (offline demo → user bubble + coordinator reply)
+  fireEvent.change(screen.getByPlaceholderText(/Ask the coordinator/i), { target: { value: 'hi' } });
+  fireEvent.click(screen.getByRole('button', { name: /Send/i }));
+  expect(bubbles(container).length).toBeGreaterThan(1);
+
+  fireEvent.click(screen.getByRole('button', { name: /New Prompt/i }));
+  expect(bubbles(container)).toHaveLength(1);              // reset to greeting
+  expect(screen.getByText(/Prompt Session #2/)).toBeTruthy(); // numbered
+
+});
+
+test('+ New Session clears the live coordinator session via onClearSession', () => {
+  const onClearSession = jest.fn();
+  renderWorkspace({ onClearSession });
+  fireEvent.click(screen.getByRole('button', { name: /New Prompt/i }));
+  expect(onClearSession).toHaveBeenCalledTimes(1);
+});
+
+const history = [
+  { _session_id: 's1', _run_id: 'r1', prompt: 'first ask', _final: 'first answer' },
+  { _session_id: 's1', _run_id: 'r2', prompt: 'second ask', _final: 'second answer' },
+  { _session_id: 's2', _run_id: 'r3', prompt: 'other session', programmer: 'code here' },
+];
+
+test('Sessions switcher lists distinct sessions from history', () => {
+  renderWorkspace({ history });
+  fireEvent.click(screen.getByRole('button', { name: /Prompt History/i }));
+  // Two distinct sessions, labelled by their first prompt.
+  expect(screen.getByText(/first ask/)).toBeTruthy();
+  expect(screen.getByText(/other session/)).toBeTruthy();
+});
+
+test('picking a past session rebuilds the transcript and re-points the session', () => {
+  const onSwitchSession = jest.fn();
+  const { container } = renderWorkspace({ history, onSwitchSession });
+  fireEvent.click(screen.getByRole('button', { name: /Prompt History/i }));
+  fireEvent.click(screen.getByText(/first ask/));
+
+  expect(onSwitchSession).toHaveBeenCalledWith('s1');
+  // greeting + 2 prompts + 2 replies = 5 bubbles
+  expect(bubbles(container)).toHaveLength(5);
+  expect(screen.getByText(/second answer/)).toBeTruthy();
+});
+
+test('switcher is absent when there is no history', () => {
+  renderWorkspace();
+  expect(screen.queryByRole('button', { name: /Prompt History/i })).toBeNull();
+});
