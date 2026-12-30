@@ -1,9 +1,15 @@
 # CofiSwarm.
 
-> **The local-first multi-agent coding swarm.** Privacy-first, no cloud, no API keys —
-> turns your Apple Silicon or NVIDIA box into a 16-agent dev team.
+[![GitHub stars](https://img.shields.io/github/stars/keepdevops/cofiswarm-gpu?style=flat-square&logo=github)](https://github.com/keepdevops/cofiswarm-gpu)
+[![CI](https://img.shields.io/github/actions/workflow/status/keepdevops/cofiswarm-gpu/pr-ci.yml?branch=main-1&style=flat-square&label=pr-ci)](https://github.com/keepdevops/cofiswarm-gpu/actions/workflows/pr-ci.yml)
+[![License](https://img.shields.io/badge/license-proprietary-8a8a99?style=flat-square)](LICENSE.md)
 
-A multi-agent local-LLM workbench. Dispatches prompts to 16 specialised agents
+**Part of [Cofiswarm](https://keepdevops.github.io/cofiswarm-desktop/).**
+
+> **The local-first multi-agent coding swarm.** Privacy-first, no cloud, no API keys —
+> turns your Apple Silicon or NVIDIA box into a 13-agent dev team.
+
+A multi-agent local-LLM workbench. Dispatches prompts to 13 specialised agents
 (architect, programmer, security, reviewer, …) across four orchestration modes
 (flat, pipeline, cascade, router) against local inference servers (llama.cpp,
 MLX, vLLM). Supports multi-turn conversation threads, pgvector RAG context
@@ -17,12 +23,12 @@ dashboard — all in a React UI with no cloud dependency.
 | | CofiSwarm | Cursor | Aider | Cline |
 |---|---|---|---|---|
 | Runs fully local | **Yes** | No | Optional | Optional |
-| Multi-agent orchestration | **Yes (16)** | No | No | No |
+| Multi-agent orchestration | **Yes (13)** | No | No | No |
 | Mix backends per agent | **MLX + llama.cpp + vLLM** | No | No | No |
 | Coordinator modes | **Flat · Pipeline · Cascade · Router** | — | — | — |
 | Multi-turn conversation | **Yes (per-session threads)** | Yes | Yes | Yes |
 | RAG / codebase context | **Yes (pgvector, per-agent)** | Yes | Yes | Partial |
-| Open source | **Yes** | No | Yes | Yes |
+| Open source | **No** | No | Yes | Yes |
 
 ### vs. MCP / agent frameworks
 
@@ -31,7 +37,7 @@ dashboard — all in a React UI with no cloud dependency.
 | Core focus | **Local coding / DevOps swarm** | Role-based crews | Stateful graph workflows | Conversational multi-agent | Autonomous coding agent | Software-company sim |
 | Local-first / air-gapped | **Yes (default)** | Optional | Optional | Optional | Strong | Optional |
 | Backends | **MLX + llama.cpp + vLLM mixable per agent** | Any | LangChain ecosystem | Multiple + local | Ollama / local | Any |
-| Pre-built agents | **16+ specialised** | User-defined | Graph nodes | Dynamic | Single + tools | Fixed dev team |
+| Pre-built agents | **13 specialised** | User-defined | Graph nodes | Dynamic | Single + tools | Fixed dev team |
 | Orchestration | **Flat · Pipeline · Cascade · Router** | Sequential / hierarchical | Graph (loops, branches) | Message-based | Tool-loop | Pipeline |
 | Multi-turn sessions | **Yes (ConversationThread)** | Yes | Yes | Yes | Yes | Limited |
 | RAG | **Yes (pgvector, per-agent targeting)** | Optional | Optional | Optional | Yes | Optional |
@@ -68,10 +74,10 @@ it with CofiSwarm for parallel planning + deep execution.
 
 ## Features
 
-- **16 specialised agent roles** — architect, foreman, programmer, specialist,
-  security, api, database, frontend, reviewer, tester, optimizer, debugger,
-  devops, scout, synthesis, documenter. Each has a tuned system prompt and a
-  colour in the UI.
+- **13 specialised agent roles** — architect, database, debugger, foreman,
+  frontend, optimizer, programmer, reasoner, reviewer, scout, security,
+  synthesis, tester. Each has a tuned system prompt and a colour in the UI
+  (`ccc_config/agents/`).
 - **Eight orchestration modes** (selectable from the UI MODE menu):
   - `flat` — broadcast the prompt to every agent in parallel; no reducer.
   - `pipeline` — sequential chain; each agent receives the previous agent's
@@ -99,7 +105,7 @@ it with CofiSwarm for parallel planning + deep execution.
     health, inflight) on the coordinator.
   - **vLLM** — a single shared Docker Model Runner / OpenAI-compatible endpoint
     at `http://127.0.0.1:12434/v1` (port 12434), configured in
-    `docker/docker-vllm-config.json`.
+    `ccc_docker/docker-vllm-config.json`.
 - **Per-agent model override** — point any agent at any model file/dir from the
   CONFIGURE panel.
 - **Multi-turn conversation threads** — sessions auto-continue after the first
@@ -125,14 +131,15 @@ it with CofiSwarm for parallel planning + deep execution.
   published by the in-process MLX build).
 - **SAVE CODE** — export every agent's code blocks to one timestamped file.
 - **Pre-built swarm configs** — `swarm-config.json` (generated; see below),
-  plus authored variants `swarm-config-12gb.json` (smallest supported tier —
-  CPU-only Linux and 12 GB VMs), `swarm-config-16gb.json`,
-  `swarm-config-32gb.json`, `swarm-config-8agents-text-image.json`.
-- **Per-agent config source of truth** — edit `config/agents/<name>.json`
-  (one file per agent) and `config/coordinator.json`, then run
-  `python3 scripts/build_swarm_config.py` to regenerate `swarm-config.json`
-  and its `public/` copy. Both are gitignored build artifacts;
-  `scripts/stage-dist.sh` runs the generator automatically before publish.
+  plus authored tier variants in `ccc_ui/public/`: `swarm-config-12gb.json`
+  (smallest supported tier — CPU-only Linux and 12 GB VMs),
+  `swarm-config-16gb.json`, `swarm-config-32gb.json`.
+- **Per-agent config source of truth** — edit `ccc_config/agents/<name>.json`
+  (one file per agent) and `ccc_config/coordinator.json`, then run
+  `python3 ccc_scripts/build_swarm_config.py` to regenerate `swarm-config.json`
+  and its `ccc_ui/public/` copy. Both are gitignored build artifacts;
+  `ccc_scripts/xxxxx/stage-dist.sh` (via `npm run stage:dist`) runs the
+  generator automatically before publish.
   Agent JSONs use `${MATRIX_MODEL_DIR}/...` for model paths; the
   `SwarmFactory` loader and the build script expand these at load time
   and fail loudly on any unresolved `${VAR}`.
@@ -180,9 +187,10 @@ it with CofiSwarm for parallel planning + deep execution.
   proxy, UI, and the orchestrate + RAG-ingest Python sidecars (the latter from a
   venv built on install, or it runs C++-only). `npm i -g @keepdevops/matrix` ships
   the same layout. Install/run details: `dist/INSTALL.md`.
-- **Integration test suite** — `bash tests/run.sh` runs ~30 end-to-end tests
-  against a coordinator wired to mock agents (no real models needed). Covers
-  every mode, streaming, breaker, presets, retry/skip, prompt editing.
+- **Integration test suite** — `bash ccc_code/cpp/yyyyy/tests/run.sh` runs
+  ~30 end-to-end tests against a coordinator wired to mock agents (no real
+  models needed). Covers every mode, streaming, breaker, presets, retry/skip,
+  prompt editing.
 
 ## Installation
 
@@ -193,7 +201,7 @@ from-source developer setup (build binaries + `brewctl up`).
 ## Requirements
 
 - **macOS** (Apple Silicon recommended; Intel Macs can run LLAMA-only swarms).
-- **Node ≥ 18 < 23, npm ≥ 9** — React UI and proxy.
+- **Node ≥ 22, npm ≥ 10** — React UI and proxy (`package.json` `engines`).
 - **Python ≥ 3.10** — `brewctl`, orchestration layer, MLX coordinator, and RAG pipeline.
 - **C++17 toolchain (clang)** — `xcode-select --install` builds `coordinator` and `proxy`.
 - **For LLAMA**: `llama-server` from llama.cpp on `PATH`.
@@ -289,7 +297,7 @@ normalised and saved as `swarm-config.validated.json`.
 | `npm run build` | Production React build |
 | `npm run build:bin` | Build C++ coordinator + proxy — CMake (`ccc_scripts/yyyyy/build_cpp_cmake.sh`) |
 | `npm run build:bin:legacy` | Same, via the older hand-rolled `build_cpp_binaries.sh` |
-| `npm run stage:dist` | Bundle for npm publish (`scripts/stage-dist.sh`) |
+| `npm run stage:dist` | Bundle for npm publish (`ccc_scripts/xxxxx/stage-dist.sh`) |
 | `npm test` | Run the component test suite once (no watch) |
 
 Lifecycle (check / launch / shutdown) is handled by `python3 ccc_scripts/brewctl` — see [brewctl quickstart](#brewctl-quickstart).
@@ -322,8 +330,9 @@ Lifecycle (check / launch / shutdown) is handled by `python3 ccc_scripts/brewctl
 
 ## Tips
 
-- **5–7 agents is the sweet spot for coding swarms.** 12–16 agents risks VRAM /
-  KV-token exhaustion — reserve large swarms for high-level exploration.
+- **5–7 agents is the sweet spot for coding swarms.** Running all 13 at once
+  risks VRAM / KV-token exhaustion — reserve large swarms for high-level
+  exploration.
 - **CLEAR KV before every new major prompt.** The first prompt fills KV with
   context; a second unrelated prompt without clearing can leave agents reading
   contradictory instructions. CLEAR KV also resets MLX conversation state.
@@ -375,20 +384,17 @@ ccc_scripts/
   ├─ yyyyy/build_cpp_cmake.sh     C++ production build — CMake (via `npm run build:bin`)
   ├─ yyyyy/build_cpp_binaries.sh  Legacy hand-rolled build (`npm run build:bin:legacy`)
   ├─ yyyyy/build_cpp_tests.sh     C++ unit-test binaries (built separately)
+  ├─ xxxxx/stage-dist.sh  npm pack staging (`npm run stage:dist`)
   ├─ build_swarm_config.py  Merge ccc_config/agents/*.json → swarm-config.json
   ├─ migrate_swarm_config.py  Split legacy swarm-config.json → ccc_config/agents/
   └─ rag-docker-compose.sh  pgvector stack wrapper (up/down/psql/nuke/…)
 craco.config.js     CRA override — relocates the app to ccc_ui/ (incl. jest paths)
-swarm-config.json   Generated merged agent config
+swarm-config.json   Generated merged agent config (gitignored)
+ccc_ui/public/swarm-config-{12,16,32}gb.json   Tracked tier layouts
 docs/               Documentation
   ├─ HELP.md        Quick-reference: controls, modes, agents, issues
   ├─ CAPABILITIES.md  Full API, SSE events, env vars, internals reference
   └─ xxxxx/         SETUP.md (prerequisites/build) + USER_MANUAL.md (usage guide)
-```
-public/             CRA static assets, models.json fallback
-tools/              Standalone swarm-config guardrailed editor (HTML)
-swarm-config*.json  Pre-tuned agent/model layouts read by the C++ coordinator
-production/         Optional nginx UI (not required for dev)
 ```
 
 ### brewctl quickstart
@@ -408,7 +414,7 @@ python3 ccc_scripts/brewctl shutdown
 
 ```bash
 # Start the pgvector container (or use the convenience wrapper)
-bash scripts/rag-docker-compose.sh up
+bash ccc_scripts/rag-docker-compose.sh up
 
 # Index a directory (auto-runs on `brewctl launch` when container is running)
 python3 ccc_scripts/brewctl rag index ./ccc_code/cpp --embedder hash
@@ -424,13 +430,14 @@ python3 ccc_scripts/brewctl rag query "session management" --top-k 5 --embedder 
 python3 ccc_scripts/brewctl rag index . --embedder hash --force
 ```
 
-`scripts/rag-docker-compose.sh` wraps the pgvector stack with subcommands:
+`ccc_scripts/rag-docker-compose.sh` wraps the pgvector stack with subcommands:
 `up`, `down`, `restart`, `logs`, `status`, `wait` (blocks until `pg_isready`),
 `psql` (shell into `matrix_rag`), and `nuke` (down + volume wipe).
 Auto-detects `docker compose` vs legacy `docker-compose`.
 
 Conda env: `conda env update -n vllm-env -f environment.yml`.
-Tests: `pytest tests/modes tests/telemetry tests/rag`.
+Tests: `pytest ccc_code/cpp/yyyyy/tests/modes ccc_code/cpp/yyyyy/tests/telemetry ccc_code/cpp/yyyyy/tests/rag`
+(from the repo root; or `cd ccc_code/cpp/yyyyy && pytest tests/modes …`).
 
 ### Coordinator RAG hook (opt-in)
 
@@ -513,22 +520,26 @@ python3 ccc_scripts/brewctl launch
 
 ```bash
 # C++ coordinator integration suite (mock agents, no real models, ~30 s)
-bash tests/run.sh                 # full suite
-bash tests/run.sh -k breaker      # filter by name
-bash tests/run.sh -x              # stop on first failure
+# Wrapper cds into ccc_code/cpp/yyyyy/ then runs pytest tests/
+bash ccc_code/cpp/yyyyy/tests/run.sh                 # full suite
+bash ccc_code/cpp/yyyyy/tests/run.sh -k breaker      # filter by name
+bash ccc_code/cpp/yyyyy/tests/run.sh -x              # stop on first failure
 
-# Python unit + integration tests
-pytest tests/modes tests/telemetry tests/rag
+# Python unit + integration tests (from repo root)
+pytest ccc_code/cpp/yyyyy/tests/modes \
+       ccc_code/cpp/yyyyy/tests/telemetry \
+       ccc_code/cpp/yyyyy/tests/rag
 
 # MLX coordinator tests
-pytest tests/mlx_coordinator
+pytest ccc_code/cpp/yyyyy/tests/mlx_coordinator
 
 # Chaos suite (llama-server + MLX coordinator fault injection)
-pytest tests/test_chaos.py
+pytest ccc_code/cpp/yyyyy/tests/test_chaos.py
 ```
 
-The C++ integration harness (`tests/conftest.py`) spins up mock agents on
-isolated ports and runs the real coordinator binary — no real models needed.
+The C++ integration harness (`ccc_code/cpp/yyyyy/tests/conftest.py`) spins up
+mock agents on isolated ports and runs the real coordinator binary — no real
+models needed.
 
 | File | Coverage |
 |---|---|
@@ -541,11 +552,11 @@ isolated ports and runs the real coordinator binary — no real models needed.
 | `test_prompts.py` | Live prompt edit takes effect on next dispatch. |
 | `test_kv_pressure.py` | KV / queue pressure endpoint and router load hint. |
 | `test_chaos.py` | Fault injection for llama-server + MLX coordinator (timeouts, crashes, port conflicts). |
-| `test_build_swarm_config.py` | Config generation from `config/agents/*.json`. |
-| `tests/mlx_coordinator/` | MLX coordinator serialisation, session management, service helpers. |
-| `tests/modes/` | Python orchestration mode plugins (flat/pipeline/cascade/router + speculative/map_reduce/…). |
-| `tests/rag/` | pgvector chunker, embedder, store, retrieve, hash embedder byte-match. |
-| `tests/telemetry/` | structlog JSON output, Prometheus `/metrics` endpoint. |
+| `test_build_swarm_config.py` | Config generation from `ccc_config/agents/*.json`. |
+| `ccc_code/cpp/yyyyy/tests/mlx_coordinator/` | MLX coordinator serialisation, session management, service helpers. |
+| `ccc_code/cpp/yyyyy/tests/modes/` | Python orchestration mode plugins (flat/pipeline/cascade/router + speculative/map_reduce/…). |
+| `ccc_code/cpp/yyyyy/tests/rag/` | pgvector chunker, embedder, store, retrieve, hash embedder byte-match. |
+| `ccc_code/cpp/yyyyy/tests/telemetry/` | structlog JSON output, Prometheus `/metrics` endpoint. |
 
 ## Documentation
 
